@@ -21,7 +21,7 @@
     <a class="brand" href="#home" aria-label="Tularam Limbu home"><span class="brand-mark">TL<span>.</span></span><span class="brand-name">Tularam Limbu<small>Independent creative</small></span></a>
     <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false"><span></span><span></span></button>
     <nav class="nav" aria-label="Main navigation">
-      <a href="{{ url_for(&quot;about&quot;) }}">About</a><a href="{{ url_for(&quot;services&quot;) }}">Expertise</a><a href="{{ url_for(&quot;work&quot;) }}">Selected work</a><a href="{{ url_for(&quot;contact&quot;) }}" class="nav-cta">Let's talk <span>↗</span></a>
+      <a href="{{ url_for('about') }}">About</a><a href="{{ url_for('services') }}">Expertise</a><a href="{{ url_for('work') }}">Selected work</a><a href="{{ url_for('contact') }}" class="nav-cta">Let's talk <span>↗</span></a>
     </nav>
   </header>
 
@@ -33,7 +33,7 @@
           <p class="eyebrow reveal">HELLO, I'M TULARAM LIMBU</p>
           <h1 class="reveal">I make digital<br>feel <em>human.</em></h1>
           <p class="hero-intro reveal">UI/UX designer and video editor shaping clear interfaces and compelling visual stories — with intention in every detail.</p>
-          <div class="hero-actions reveal"><a class="button button-dark" href="{{ url_for(&quot;work&quot;) }}">Explore my work <span>↘</span></a><a class="text-link" href="#about">A little about me <span>↗</span></a></div>
+          <div class="hero-actions reveal"><a class="button button-dark" href="{{ url_for('work') }}">Explore my work <span>↘</span></a><a class="text-link" href="#about">A little about me <span>↗</span></a></div>
         </div>
         <div class="hero-art reveal" aria-label="Abstract visual composition">
           <div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-sun"></div>
