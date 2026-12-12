@@ -157,6 +157,28 @@ def work():
     return render_template("page.html", page="work", title="Selected Work", posts=posts)
 
 
+
+@app.get('/images')
+def public_images():
+    assets = []
+    posts = []
+    settings = None
+    try:
+        ensure_database()
+        assets = SiteAsset.query.order_by(SiteAsset.id.desc()).all()
+        posts = PortfolioPost.query.order_by(PortfolioPost.created_at.desc()).all()
+        settings = db.session.get(SiteSettings, 1)
+    except Exception:
+        db.session.rollback()
+        app.logger.exception('Could not load public image gallery')
+    slots = []
+    defaults = [('Homepage portrait', 'tularam-profile.jpg'), ('About portrait', 'tularam-guitar.jpg'), ('Selected work — UI/UX', 'tularam-profile.jpg'), ('Selected work — Video', 'tularam-guitar.jpg'), ('Website logo', 'tl-mark.svg')]
+    keys = ['hero_image', 'about_image', 'work_ui_image', 'work_video_image', 'logo_url']
+    for (label, filename), key in zip(defaults, keys):
+        value = getattr(settings, key, None) if settings else None
+        slots.append({'title': label, 'url': value or url_for('static', filename='images/' + filename)})
+    return render_template('images.html', assets=assets, posts=posts, slots=slots, title='Images')
+
 @app.get("/contact")
 def contact():
     return render_template("page.html", page="contact", title="Contact")
