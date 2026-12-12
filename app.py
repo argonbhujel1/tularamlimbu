@@ -98,26 +98,6 @@ def save_uploaded_image(upload, asset_key, allow_video=False):
     return "/media/" + asset_key
 
 
-@app.post("/admin/assets/<int:asset_id>/delete")
-@admin_required
-def admin_asset_delete(asset_id):
-    if not valid_csrf():
-        abort(400)
-    asset = db.get_or_404(SiteAsset, asset_id)
-    db.session.delete(asset)
-    settings = db.session.get(SiteSettings, 1)
-    media_url = "/media/" + asset.asset_key
-    if settings:
-        for field in ("hero_image", "about_image", "work_ui_image", "work_video_image", "logo_url", "favicon_url"):
-            if getattr(settings, field) == media_url:
-                setattr(settings, field, None)
-    for post in PortfolioPost.query.filter_by(image_url=media_url).all():
-        post.image_url = None
-    db.session.commit()
-    flash("Uploaded file deleted.", "success")
-    return redirect(url_for("public_images"))
-
-
 @app.get("/media/<string:asset_key>")
 def serve_media(asset_key):
     asset = SiteAsset.query.filter_by(asset_key=asset_key).first_or_404()
@@ -163,6 +143,26 @@ def valid_csrf():
     token = session.get("csrf_token", "")
     submitted = request.form.get("csrf_token", "")
     return bool(token and submitted and hmac.compare_digest(token, submitted))
+
+
+@app.post("/admin/assets/<int:asset_id>/delete")
+@admin_required
+def admin_asset_delete(asset_id):
+    if not valid_csrf():
+        abort(400)
+    asset = db.get_or_404(SiteAsset, asset_id)
+    db.session.delete(asset)
+    settings = db.session.get(SiteSettings, 1)
+    media_url = "/media/" + asset.asset_key
+    if settings:
+        for field in ("hero_image", "about_image", "work_ui_image", "work_video_image", "logo_url", "favicon_url"):
+            if getattr(settings, field) == media_url:
+                setattr(settings, field, None)
+    for post in PortfolioPost.query.filter_by(image_url=media_url).all():
+        post.image_url = None
+    db.session.commit()
+    flash("Uploaded file deleted.", "success")
+    return redirect(url_for("public_images"))
 
 
 @app.get("/")
