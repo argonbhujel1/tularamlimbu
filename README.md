@@ -1,50 +1,33 @@
 # Tularam Limbu — Personal Portfolio
 
-Flask portfolio for a UI/UX designer and video editor. Includes public pages, a protected admin dashboard, project management, and contact inbox.
+A responsive personal portfolio for Tularam Limbu, a UI/UX designer and video editor. Built with Flask, Jinja, HTML, CSS and vanilla JavaScript. No admin panel, database, authentication or build step.
 
-## Local setup (Windows PowerShell)
+**Domain:** trlimbu.com.np
+
+## Run locally (Windows PowerShell)
 
 ```powershell
-cd trlimbu_portfolio
 py -m pip install -r requirements.txt
-Copy-Item .env.example .env
+py app.py
 ```
 
-Edit `.env` and set a strong `SECRET_KEY`. For local testing, SQLite is used automatically if `DATABASE_URL` is omitted.
+Open http://127.0.0.1:5000.
 
-```powershell
-$env:FLASK_APP="app.py"
-flask init-db
-flask create-admin
-flask run
-```
+## Deployment
 
-Open `http://127.0.0.1:5000`.
+- Python runtime: install dependencies from `requirements.txt`.
+- WSGI entry point: `app:app` (Gunicorn: `gunicorn app:app`).
+- Vercel entry point is included in `api/index.py` with `vercel.json`.
+- Connect `trlimbu.com.np` in your hosting provider and configure DNS there.
 
-## Production
+## Before publishing
 
-- Set `SECRET_KEY` to a cryptographically random value.
-- Set `DATABASE_URL` to a managed PostgreSQL connection string.
-- Set `COOKIE_SECURE=true` when served over HTTPS.
-- Set `FLASK_DEBUG=false`.
-- Start with `gunicorn wsgi:app`.
-- Run `flask init-db` once against the production database.
-- Run `flask create-admin` once to create the admin login. Do not use a default password.
-- Point `trlimbu.com.np` DNS to your hosting provider and add the domain in its dashboard.
-- Use HTTPS and configure the provider's environment variables.
-- Back up the database regularly.
+The biography is intentionally broad and does not invent work history or client claims. The portfolio artwork is illustrative placeholder work, not client case studies. Replace it with Tularam's real project screenshots, showreel and details when available. Add his preferred public email address to the contact link in `templates/index.html`; it is intentionally not guessed.
 
-## Routes
+## Structure
 
-- `/` Home
-- `/about` About
-- `/work` Portfolio, with category filters
-- `/contact` Contact form
-- `/admin/login` Admin login
-- `/admin` Dashboard
-- `/admin/projects` Manage projects
-- `/admin/messages` Contact inbox
-
-## Content note
-
-Only publish verified biography, experience, client names, skills, and project material. Replace the sample profile copy and social links in `templates/base.html` and `templates/index.html` before launch.
+- `app.py` — Flask application
+- `api/index.py` — Vercel Python entry point
+- `templates/index.html` — portfolio page
+- `static/css/style.css` — responsive visual system
+- `static/js/main.js` — navigation and motion
