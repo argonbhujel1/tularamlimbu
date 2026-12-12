@@ -25,6 +25,16 @@ db = SQLAlchemy()
 db.init_app(app)
 
 
+class SiteSettings(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    hero_image = db.Column(db.String(600), nullable=True)
+    about_image = db.Column(db.String(600), nullable=True)
+    work_ui_image = db.Column(db.String(600), nullable=True)
+    work_video_image = db.Column(db.String(600), nullable=True)
+    logo_url = db.Column(db.String(600), nullable=True)
+    favicon_url = db.Column(db.String(600), nullable=True)
+
+
 class PortfolioPost(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(180), nullable=False)
@@ -37,6 +47,24 @@ class PortfolioPost(db.Model):
 
 def ensure_database():
     db.create_all()
+    if not db.session.get(SiteSettings, 1):
+        db.session.add(SiteSettings(id=1))
+        db.session.commit()
+
+
+def get_site_settings():
+    try:
+        ensure_database()
+        return db.session.get(SiteSettings, 1)
+    except Exception:
+        db.session.rollback()
+        app.logger.exception('Could not load site settings')
+        return None
+
+
+@app.context_processor
+def inject_site_settings():
+    return {'site_settings': get_site_settings()}
 
 
 def admin_required(view):
@@ -117,6 +145,27 @@ def admin_logout():
         abort(400)
     session.clear()
     return redirect(url_for("admin_login"))
+
+
+@app.route("/admin/appearance", methods=["GET", "POST"])
+@admin_required
+def admin_appearance():
+    ensure_database()
+    settings = db.session.get(SiteSettings, 1)
+    if request.method == "POST":
+        if not valid_csrf():
+            abort(400)
+        fields = ("hero_image", "about_image", "work_ui_image", "work_video_image", "logo_url", "favicon_url")
+        for field in fields:
+            value = request.form.get(field, "").strip()
+            if value and not (value.startswith("https://") or value.startswith("http://") or value.startswith("/")):
+                flash("Image links must start with https://, http:// or /.", "error")
+                return render_template("admin/appearance.html", settings=settings)
+            setattr(settings, field, value or None)
+        db.session.commit()
+        flash("Website images, logo and favicon updated.", "success")
+        return redirect(url_for("admin_appearance"))
+    return render_template("admin/appearance.html", settings=settings)
 
 
 @app.get("/admin")
