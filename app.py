@@ -14,8 +14,10 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 database_url = os.environ.get("DATABASE_URL", "sqlite:///tularam_local.db")
 if database_url.startswith("postgres://"):
-    database_url = database_url.replace("postgres://", "postgresql://", 1)
-if database_url.startswith("postgresql://") and "sslmode=" not in database_url:
+    database_url = database_url.replace("postgres://", "postgresql+psycopg://", 1)
+elif database_url.startswith("postgresql://"):
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+if database_url.startswith("postgresql+psycopg://") and "sslmode=" not in database_url:
     database_url += ("&" if "?" in database_url else "?") + "sslmode=require"
 app.config["SQLALCHEMY_DATABASE_URI"] = database_url
 
