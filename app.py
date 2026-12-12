@@ -264,6 +264,7 @@ def admin_appearance_upload():
     upload = request.files.get("file")
     try:
         uploaded_url = save_uploaded_image(upload, "site-" + field, allow_video=(field == "work_video_image"))
+        db.session.commit()
         return {"ok": True, "url": uploaded_url}
     except ValueError as error:
         return {"ok": False, "error": str(error)}, 400
