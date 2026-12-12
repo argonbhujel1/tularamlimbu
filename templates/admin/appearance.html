@@ -5,10 +5,43 @@
 <div class="group"><h2>Homepage hero photo</h2><p>Main large portrait on the homepage.</p><label>IMAGE URL</label><input type="text" inputmode="url" name="hero_image" placeholder="https://..." value="{{ settings.hero_image or '' }}"><label>OR CHOOSE FILE FROM DEVICE</label><input type="file" name="hero_image_file" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,.ico"></div>
 <div class="group"><h2>About section photo</h2><p>Photo beside the About text and portrait on the About page.</p><label>IMAGE URL</label><input type="text" inputmode="url" name="about_image" placeholder="https://..." value="{{ settings.about_image or '' }}"><label>OR CHOOSE FILE FROM DEVICE</label><input type="file" name="about_image_file" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,.ico"></div>
 <div class="group"><h2>Selected Work — UI/UX image</h2><p>First visual in the homepage work section and work page.</p><label>IMAGE URL</label><input type="text" inputmode="url" name="work_ui_image" placeholder="https://..." value="{{ settings.work_ui_image or '' }}"><label>OR CHOOSE FILE FROM DEVICE</label><input type="file" name="work_ui_image_file" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,.ico"></div>
-<div class="group"><h2>Selected Work — Video image</h2><p>Second visual in the homepage work section and work page.</p><label>IMAGE URL</label><input type="text" inputmode="url" name="work_video_image" placeholder="https://..." value="{{ settings.work_video_image or '' }}"><label>OR CHOOSE FILE FROM DEVICE</label><input type="file" name="work_video_image_file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,image/png,image/jpeg,image/webp,image/gif"><p>Choose MP4, WebM or MOV video up to 50 MB. The video will play in the Selected Work preview.</p></div>
+<div class="group"><h2>Selected Work — Video image</h2><p>Second visual in the homepage work section and work page.</p><label>IMAGE URL</label><input type="text" inputmode="url" name="work_video_image" placeholder="https://..." value="{{ settings.work_video_image or '' }}"><label>OR CHOOSE FILE FROM DEVICE</label><input type="file" name="work_video_image_file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,image/png,image/jpeg,image/webp,image/gif"><p>Choose MP4, WebM or MOV video up to 4 MB. The video will play in the Selected Work preview.</p></div>
 <div class="group"><h2>Website logo</h2><p>Logo shown in the header and footer. Use a transparent PNG, SVG or image URL.</p><label>LOGO URL</label><input type="text" inputmode="url" name="logo_url" placeholder="https://..." value="{{ settings.logo_url or '' }}"><label>OR CHOOSE FILE FROM DEVICE</label><input type="file" name="logo_url_file" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,.ico"></div>
 <div class="group"><h2>Browser favicon</h2><p>Small icon shown in the browser tab. A square PNG, ICO or SVG URL works best.</p><label>FAVICON URL</label><input type="text" inputmode="url" name="favicon_url" placeholder="https://..." value="{{ settings.favicon_url or '' }}"><label>OR CHOOSE FILE FROM DEVICE</label><input type="file" name="favicon_url_file" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,.ico"></div>
-<button class="save" type="submit">SAVE WEBSITE APPEARANCE ↗</button><p class="tip">Choose files for all six positions, then save once. Images up to 8 MB each and videos up to 50 MB are stored in Neon. Select all files before pressing Save (combined request limit 60 MB).</p></form><script>
+<button class="save" type="submit">SAVE WEBSITE APPEARANCE ↗</button><p class="tip">Choose files for all six positions, then save once. Each image or video must be 4 MB or smaller on Vercel. Files upload separately in the background, then all settings save together.</p></form><script>
+const appearanceForm = document.querySelector('form.panel');
+appearanceForm.addEventListener('submit', async function (event) {
+  const fileInputs = Array.from(appearanceForm.querySelectorAll('input[type="file"][name$="_file"]')).filter(input => input.files && input.files[0]);
+  if (!fileInputs.length) return;
+  event.preventDefault();
+  const saveButton = appearanceForm.querySelector('button[type="submit"]');
+  saveButton.disabled = true;
+  saveButton.textContent = 'UPLOADING FILES…';
+  try {
+    for (const input of fileInputs) {
+      const file = input.files[0];
+      if (file.size > 4 * 1024 * 1024) throw new Error(file.name + ' is larger than 4 MB. Please compress it first.');
+      const field = input.name.replace(/_file$/, '');
+      const payload = new FormData();
+      payload.append('field', field);
+      payload.append('file', file);
+      const response = await fetch('{{ url_for("admin_appearance_upload") }}', {
+        method: 'POST',
+        headers: {'X-CSRF-Token': appearanceForm.querySelector('[name="csrf_token"]').value},
+        body: payload
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Upload failed for ' + file.name);
+      appearanceForm.querySelector('input[name="' + field + '"]').value = result.url;
+      input.value = '';
+    }
+    appearanceForm.submit();
+  } catch (error) {
+    alert(error.message);
+    saveButton.disabled = false;
+    saveButton.textContent = 'SAVE WEBSITE APPEARANCE ↗';
+  }
+});
 document.getElementById('bulk-images').addEventListener('change', function () {
   const targets = ['hero_image_file','about_image_file','work_ui_image_file','work_video_image_file','logo_url_file','favicon_url_file'];
   const files = Array.from(this.files || []);
