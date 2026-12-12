@@ -12,7 +12,7 @@ from werkzeug.utils import secure_filename
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "change-this-secret-before-production")
-app.config["MAX_CONTENT_LENGTH"] = 60 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 database_url = os.environ.get("DATABASE_URL", "sqlite:///tularam_local.db")
@@ -78,12 +78,12 @@ def save_uploaded_image(upload, asset_key, allow_video=False):
     allowed_types = {**ALLOWED_IMAGE_TYPES, **(ALLOWED_VIDEO_TYPES if allow_video else {})}
     if extension not in allowed_types:
         raise ValueError("Use MP4, WEBM or MOV for video, or JPG, PNG, WEBP, GIF and ICO for images.")
-    max_size = 50 * 1024 * 1024 if extension in ALLOWED_VIDEO_TYPES else 8 * 1024 * 1024
+    max_size = 4 * 1024 * 1024
     data = upload.read(max_size + 1)
     if not data:
         raise ValueError("The selected file is empty.")
     if len(data) > max_size:
-        raise ValueError("Video files must be 50 MB or smaller; each image must be 8 MB or smaller.")
+        raise ValueError("Each image or video must be 4 MB or smaller on this hosting plan.")
     mime_type = allowed_types[extension]
     if extension in ALLOWED_IMAGE_TYPES and not data.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a", b"RIFF")) and extension != ".ico":
         raise ValueError("The selected file does not look like a valid image.")
@@ -250,6 +250,23 @@ def admin_logout():
         abort(400)
     session.clear()
     return redirect(url_for("admin_login"))
+
+
+@app.post("/admin/appearance/upload")
+@admin_required
+def admin_appearance_upload():
+    if not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), session.get("csrf_token", "")):
+        abort(400)
+    field = request.form.get("field", "")
+    allowed_fields = {"hero_image", "about_image", "work_ui_image", "work_video_image", "logo_url", "favicon_url"}
+    if field not in allowed_fields:
+        abort(400)
+    upload = request.files.get("file")
+    try:
+        uploaded_url = save_uploaded_image(upload, "site-" + field, allow_video=(field == "work_video_image"))
+        return {"ok": True, "url": uploaded_url}
+    except ValueError as error:
+        return {"ok": False, "error": str(error)}, 400
 
 
 @app.route("/admin/appearance", methods=["GET", "POST"])
