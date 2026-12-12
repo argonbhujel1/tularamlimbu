@@ -1,9 +1,11 @@
 import hmac
 import os
 import secrets
+import uuid
+from io import BytesIO
 from functools import wraps
 
-from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for, send_file
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text
 from werkzeug.utils import secure_filename
@@ -23,6 +25,14 @@ app.config["SQLALCHEMY_DATABASE_URI"] = database_url
 
 db = SQLAlchemy()
 db.init_app(app)
+
+
+class SiteAsset(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    asset_key = db.Column(db.String(120), unique=True, nullable=False, index=True)
+    filename = db.Column(db.String(255), nullable=False)
+    mime_type = db.Column(db.String(80), nullable=False)
+    image_data = db.Column(db.LargeBinary, nullable=False)
 
 
 class SiteSettings(db.Model):
@@ -50,6 +60,44 @@ def ensure_database():
     if not db.session.get(SiteSettings, 1):
         db.session.add(SiteSettings(id=1))
         db.session.commit()
+
+
+ALLOWED_IMAGE_TYPES = {
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+    ".webp": "image/webp", ".gif": "image/gif", ".ico": "image/x-icon"
+}
+
+
+def save_uploaded_image(upload, asset_key):
+    if not upload or not upload.filename:
+        return None
+    filename = secure_filename(upload.filename)
+    extension = os.path.splitext(filename)[1].lower()
+    if extension not in ALLOWED_IMAGE_TYPES:
+        raise ValueError("Use JPG, PNG, WEBP, GIF or ICO image files.")
+    data = upload.read(8 * 1024 * 1024 + 1)
+    if not data:
+        raise ValueError("The selected file is empty.")
+    if len(data) > 8 * 1024 * 1024:
+        raise ValueError("Each image must be 8 MB or smaller.")
+    mime_type = ALLOWED_IMAGE_TYPES[extension]
+    if not data.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a", b"RIFF")) and extension != ".ico":
+        raise ValueError("The selected file does not look like a valid image.")
+    asset = SiteAsset.query.filter_by(asset_key=asset_key).first()
+    if asset is None:
+        asset = SiteAsset(asset_key=asset_key, filename=filename, mime_type=mime_type, image_data=data)
+        db.session.add(asset)
+    else:
+        asset.filename = filename
+        asset.mime_type = mime_type
+        asset.image_data = data
+    return "/media/" + asset_key
+
+
+@app.get("/media/<string:asset_key>")
+def serve_media(asset_key):
+    asset = SiteAsset.query.filter_by(asset_key=asset_key).first_or_404()
+    return send_file(BytesIO(asset.image_data), mimetype=asset.mime_type, download_name=asset.filename, max_age=3600)
 
 
 def get_site_settings():
@@ -156,14 +204,21 @@ def admin_appearance():
         if not valid_csrf():
             abort(400)
         fields = ("hero_image", "about_image", "work_ui_image", "work_video_image", "logo_url", "favicon_url")
-        for field in fields:
-            value = request.form.get(field, "").strip()
-            if value and not (value.startswith("https://") or value.startswith("http://") or value.startswith("/")):
-                flash("Image links must start with https://, http:// or /.", "error")
-                return render_template("admin/appearance.html", settings=settings)
-            setattr(settings, field, value or None)
-        db.session.commit()
-        flash("Website images, logo and favicon updated.", "success")
+        try:
+            for field in fields:
+                upload = request.files.get(field + "_file")
+                uploaded_url = save_uploaded_image(upload, "site-" + field) if upload and upload.filename else None
+                value = uploaded_url or request.form.get(field, "").strip()
+                if value and not (value.startswith("https://") or value.startswith("http://") or value.startswith("/")):
+                    raise ValueError("Image links must start with https://, http:// or /.")
+                setattr(settings, field, value or None)
+            db.session.commit()
+            flash("Website images, logo and favicon updated.", "success")
+        except ValueError as error:
+            db.session.rollback()
+            flash(str(error), "error")
+            settings = db.session.get(SiteSettings, 1)
+            return render_template("admin/appearance.html", settings=settings)
         return redirect(url_for("admin_appearance"))
     return render_template("admin/appearance.html", settings=settings)
 
@@ -196,6 +251,9 @@ def admin_post_new():
                 image_url=request.form.get("image_url", "").strip() or None,
                 project_url=request.form.get("project_url", "").strip() or None,
             )
+            image_file = request.files.get("image_file")
+            if image_file and image_file.filename:
+                post.image_url = save_uploaded_image(image_file, "project-" + uuid.uuid4().hex)
             if not post.title:
                 flash("Please enter a title.", "error")
             else:
@@ -222,6 +280,9 @@ def admin_post_edit(post_id):
         post.category = request.form.get("category", "").strip() or "Creative work"
         post.description = request.form.get("description", "").strip()
         post.image_url = request.form.get("image_url", "").strip() or None
+        image_file = request.files.get("image_file")
+        if image_file and image_file.filename:
+            post.image_url = save_uploaded_image(image_file, "project-" + uuid.uuid4().hex)
         post.project_url = request.form.get("project_url", "").strip() or None
         if not post.title:
             flash("Please enter a title.", "error")
