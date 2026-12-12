@@ -26,3 +26,5 @@ if (glow && matchMedia('(pointer:fine)').matches) {
     glow.style.top = event.clientY + 'px';
   }, { passive: true });
 }
+
+document.querySelectorAll('[data-tilt]').forEach(card=>{if(!matchMedia('(pointer:fine)').matches||matchMedia('(prefers-reduced-motion: reduce)').matches)return;card.addEventListener('pointermove',e=>{const r=card.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;card.style.transform='perspective(900px) rotateY('+(x*9)+'deg) rotateX('+(-y*9)+'deg) translateY(-3px)'});card.addEventListener('pointerleave',()=>card.style.transform='perspective(900px) rotateY(0) rotateX(0)')});
