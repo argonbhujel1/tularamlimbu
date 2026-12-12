@@ -23,3 +23,26 @@
 @keyframes floatSun{0%,100%{translate:0 0}50%{translate:0 -13px}}
 @keyframes orbitDrift{from{rotate:0deg}to{rotate:360deg}}
 @media(prefers-reduced-motion:reduce){.art-sun,.art-orbit{animation:none}}
+
+/* Real Tularam photography */
+.hero-photo{background:#d9dfd2;overflow:hidden;isolation:isolate}
+.hero-photo:before{z-index:2;pointer-events:none}
+.hero-portrait{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 34%;transform:scale(1.02);transition:transform .8s cubic-bezier(.2,.7,.2,1),filter .8s}
+.hero-photo:hover .hero-portrait{transform:scale(1.07);filter:saturate(1.08)}
+.hero-photo .art-sun{opacity:.16;mix-blend-mode:screen}
+.hero-photo .art-orbit{z-index:2;border-color:#ffffff70}
+.hero-photo .art-stamp{z-index:3;text-shadow:0 3px 20px #0008}
+.hero-photo .art-caption,.hero-photo .art-side-note{z-index:3;color:#fff;text-shadow:0 2px 8px #0009}
+.about-portrait{width:100%;max-width:340px;height:300px;object-fit:cover;object-position:center 35%;margin-bottom:26px;box-shadow:16px 18px 0 #e653361c,0 24px 40px #20211f18}
+.photo-work{background:#d9d5cc;overflow:hidden;isolation:isolate}
+.photo-work>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .7s}
+.photo-work:hover>img{transform:scale(1.06)}
+.photo-work:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#15191599,transparent 55%);pointer-events:none}
+.photo-label{position:absolute;z-index:2;left:22px;bottom:20px;color:white;font:10px var(--mono);letter-spacing:.12em}
+.inner-portrait{width:100%;height:100%;max-height:340px;object-fit:cover;position:absolute;inset:0}
+.about-object .object-disc{position:relative;z-index:2;width:110px;height:110px;font-size:25px;opacity:.94}
+.project-photo>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .7s}
+.project-photo:hover>img{transform:scale(1.05)}
+.project-photo:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#1119,transparent 55%)}
+.project-photo>small{position:absolute;z-index:2;left:22px;bottom:18px;color:#fff;font:9px var(--mono);letter-spacing:.1em}
+@media(max-width:800px){.about-portrait{max-width:100%;height:280px}.hero-portrait{object-position:center 30%}}
