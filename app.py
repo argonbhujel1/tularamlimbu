@@ -12,6 +12,7 @@ from werkzeug.utils import secure_filename
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "change-this-secret-before-production")
+app.config["MAX_CONTENT_LENGTH"] = 60 * 1024 * 1024
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 database_url = os.environ.get("DATABASE_URL", "sqlite:///tularam_local.db")
@@ -66,22 +67,25 @@ ALLOWED_IMAGE_TYPES = {
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
     ".webp": "image/webp", ".gif": "image/gif", ".ico": "image/x-icon"
 }
+ALLOWED_VIDEO_TYPES = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
 
 
-def save_uploaded_image(upload, asset_key):
+def save_uploaded_image(upload, asset_key, allow_video=False):
     if not upload or not upload.filename:
         return None
     filename = secure_filename(upload.filename)
     extension = os.path.splitext(filename)[1].lower()
-    if extension not in ALLOWED_IMAGE_TYPES:
-        raise ValueError("Use JPG, PNG, WEBP, GIF or ICO image files.")
-    data = upload.read(8 * 1024 * 1024 + 1)
+    allowed_types = {**ALLOWED_IMAGE_TYPES, **(ALLOWED_VIDEO_TYPES if allow_video else {})}
+    if extension not in allowed_types:
+        raise ValueError("Use MP4, WEBM or MOV for video, or JPG, PNG, WEBP, GIF and ICO for images.")
+    max_size = 50 * 1024 * 1024 if extension in ALLOWED_VIDEO_TYPES else 8 * 1024 * 1024
+    data = upload.read(max_size + 1)
     if not data:
         raise ValueError("The selected file is empty.")
-    if len(data) > 8 * 1024 * 1024:
-        raise ValueError("Each image must be 8 MB or smaller.")
-    mime_type = ALLOWED_IMAGE_TYPES[extension]
-    if not data.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a", b"RIFF")) and extension != ".ico":
+    if len(data) > max_size:
+        raise ValueError("Video files must be 50 MB or smaller; each image must be 8 MB or smaller.")
+    mime_type = allowed_types[extension]
+    if extension in ALLOWED_IMAGE_TYPES and not data.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a", b"RIFF")) and extension != ".ico":
         raise ValueError("The selected file does not look like a valid image.")
     asset = SiteAsset.query.filter_by(asset_key=asset_key).first()
     if asset is None:
@@ -92,6 +96,26 @@ def save_uploaded_image(upload, asset_key):
         asset.mime_type = mime_type
         asset.image_data = data
     return "/media/" + asset_key
+
+
+@app.post("/admin/assets/<int:asset_id>/delete")
+@admin_required
+def admin_asset_delete(asset_id):
+    if not valid_csrf():
+        abort(400)
+    asset = db.get_or_404(SiteAsset, asset_id)
+    db.session.delete(asset)
+    settings = db.session.get(SiteSettings, 1)
+    media_url = "/media/" + asset.asset_key
+    if settings:
+        for field in ("hero_image", "about_image", "work_ui_image", "work_video_image", "logo_url", "favicon_url"):
+            if getattr(settings, field) == media_url:
+                setattr(settings, field, None)
+    for post in PortfolioPost.query.filter_by(image_url=media_url).all():
+        post.image_url = None
+    db.session.commit()
+    flash("Uploaded file deleted.", "success")
+    return redirect(url_for("public_images"))
 
 
 @app.get("/media/<string:asset_key>")
@@ -112,7 +136,18 @@ def get_site_settings():
 
 @app.context_processor
 def inject_site_settings():
-    return {'site_settings': get_site_settings()}
+    def is_video_url(value):
+        if not value:
+            return False
+        path = value.split("?", 1)[0].lower()
+        if path.endswith((".mp4", ".webm", ".mov")):
+            return True
+        if path.startswith("/media/"):
+            key = path.rsplit("/", 1)[-1]
+            asset = SiteAsset.query.filter_by(asset_key=key).first()
+            return bool(asset and asset.mime_type.startswith("video/"))
+        return False
+    return {"site_settings": get_site_settings(), "is_video_url": is_video_url}
 
 
 def admin_required(view):
@@ -229,7 +264,7 @@ def admin_appearance():
         try:
             for field in fields:
                 upload = request.files.get(field + "_file")
-                uploaded_url = save_uploaded_image(upload, "site-" + field) if upload and upload.filename else None
+                uploaded_url = save_uploaded_image(upload, "site-" + field, allow_video=(field == "work_video_image")) if upload and upload.filename else None
                 value = uploaded_url or request.form.get(field, "").strip()
                 if value and not (value.startswith("https://") or value.startswith("http://") or value.startswith("/")):
                     raise ValueError("Image links must start with https://, http:// or /.")
