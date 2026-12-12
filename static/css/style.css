@@ -46,3 +46,20 @@
 .project-photo:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#1119,transparent 55%)}
 .project-photo>small{position:absolute;z-index:2;left:22px;bottom:18px;color:#fff;font:9px var(--mono);letter-spacing:.1em}
 @media(max-width:800px){.about-portrait{max-width:100%;height:280px}.hero-portrait{object-position:center 30%}}
+
+
+/* Image-first editorial order across the public portfolio */
+.hero-grid{grid-template-columns:.95fr 1.05fr}
+.hero-art{grid-column:1;grid-row:1}
+.hero-copy{grid-column:2;grid-row:1}
+.about-grid{grid-template-columns:1fr 1fr}
+.about-copy{grid-column:1;grid-row:1}
+.about-heading{grid-column:2;grid-row:1}
+@media(max-width:800px){
+  .hero-grid{grid-template-columns:1fr}
+  .hero-art{grid-column:1;grid-row:1}
+  .hero-copy{grid-column:1;grid-row:2}
+  .about-grid{grid-template-columns:1fr}
+  .about-copy{grid-column:1;grid-row:1}
+  .about-heading{grid-column:1;grid-row:2}
+}
