@@ -6,6 +6,8 @@ from io import BytesIO
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 import json
+import cloudinary
+from cloudinary.utils import api_sign_request
 from functools import wraps
 
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for, send_file
@@ -92,12 +94,11 @@ def save_uploaded_image(upload, asset_key, allow_video=False):
     allowed_types = {**ALLOWED_IMAGE_TYPES, **(ALLOWED_VIDEO_TYPES if allow_video else {})}
     if extension not in allowed_types:
         raise ValueError("Use MP4, WEBM or MOV for video, or JPG, PNG, WEBP, GIF and ICO for images.")
-    max_size = 4 * 1024 * 1024
-    data = upload.read(max_size + 1)
+    data = upload.read(4 * 1024 * 1024 + 1)
     if not data:
         raise ValueError("The selected file is empty.")
-    if len(data) > max_size:
-        raise ValueError("Each image or video must be 4 MB or smaller on this hosting plan.")
+    if len(data) > 4 * 1024 * 1024:
+        raise ValueError("Large files must be uploaded directly to Cloudinary.")
     mime_type = allowed_types[extension]
     if extension in ALLOWED_IMAGE_TYPES and not data.startswith((b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"GIF87a", b"GIF89a", b"RIFF")) and extension != ".ico":
         raise ValueError("The selected file does not look like a valid image.")
@@ -280,6 +281,25 @@ def admin_logout():
     session.clear()
     return redirect(url_for("admin_login"))
 
+
+@app.post("/admin/cloudinary/sign")
+@admin_required
+def admin_cloudinary_sign():
+    if not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), session.get("csrf_token", "")):
+        abort(400)
+    cloud_name = os.environ.get("CLOUDINARY_CLOUD_NAME", "").strip()
+    api_key = os.environ.get("CLOUDINARY_API_KEY", "").strip()
+    api_secret = os.environ.get("CLOUDINARY_API_SECRET", "").strip()
+    if not all((cloud_name, api_key, api_secret)):
+        return {"ok": False, "error": "Cloudinary is not configured. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in Vercel."}, 503
+    resource_type = request.json.get("resource_type", "image") if request.is_json else "image"
+    if resource_type not in ("image", "video", "auto"):
+        abort(400)
+    folder = "tularam-portfolio/" + ("videos" if resource_type == "video" else "images")
+    timestamp = int(__import__("time").time())
+    params = {"timestamp": timestamp, "folder": folder}
+    signature = api_sign_request(params, api_secret)
+    return {"ok": True, "cloud_name": cloud_name, "api_key": api_key, "timestamp": timestamp, "folder": folder, "signature": signature, "resource_type": resource_type}
 
 @app.post("/admin/appearance/upload")
 @admin_required
