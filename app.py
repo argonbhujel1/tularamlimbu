@@ -3,6 +3,9 @@ import os
 import secrets
 import uuid
 from io import BytesIO
+from urllib.parse import quote, urlparse
+from urllib.request import Request, urlopen
+import json
 from functools import wraps
 
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for, send_file
@@ -44,6 +47,17 @@ class SiteSettings(db.Model):
     work_video_image = db.Column(db.String(600), nullable=True)
     logo_url = db.Column(db.String(600), nullable=True)
     favicon_url = db.Column(db.String(600), nullable=True)
+
+
+class ExpertiseProject(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(20), nullable=False, index=True)
+    title = db.Column(db.String(180), nullable=False)
+    description = db.Column(db.Text, nullable=False, default="")
+    project_url = db.Column(db.String(1000), nullable=True)
+    media_url = db.Column(db.String(1000), nullable=True)
+    thumbnail_url = db.Column(db.String(1000), nullable=True)
+    created_at = db.Column(db.DateTime, server_default=db.func.now(), nullable=False)
 
 
 class PortfolioPost(db.Model):
@@ -178,6 +192,21 @@ def about():
 @app.get("/services")
 def services():
     return render_template("page.html", page="services", title="Expertise")
+
+
+@app.get("/expertise/<kind>")
+def expertise_detail(kind):
+    if kind not in ("uiux", "video"):
+        abort(404)
+    projects = []
+    try:
+        ensure_database()
+        projects = ExpertiseProject.query.filter_by(kind=kind).order_by(ExpertiseProject.created_at.desc()).all()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Could not load expertise projects")
+    title = "UI/UX Design" if kind == "uiux" else "Video Editing"
+    return render_template("page.html", page="expertise_detail", kind=kind, projects=projects, title=title)
 
 
 @app.get("/work")
@@ -380,6 +409,77 @@ def admin_post_delete(post_id):
     flash("Portfolio post deleted.", "success")
     return redirect(url_for("admin_dashboard"))
 
+
+
+@app.route("/admin/expertise/new", methods=["GET", "POST"])
+@app.route("/admin/expertise/<int:project_id>/edit", methods=["GET", "POST"])
+@admin_required
+def admin_expertise_form(project_id=None):
+    ensure_database()
+    project = db.get_or_404(ExpertiseProject, project_id) if project_id else None
+    if request.method == "POST":
+        if not valid_csrf():
+            abort(400)
+        kind = request.form.get("kind", "uiux").strip()
+        if kind not in ("uiux", "video"):
+            abort(400)
+        try:
+            if project is None:
+                project = ExpertiseProject(kind=kind, title="")
+                db.session.add(project)
+            project.kind = kind
+            project.title = request.form.get("title", "").strip()
+            project.description = request.form.get("description", "").strip()
+            project.project_url = request.form.get("project_url", "").strip() or None
+            project.thumbnail_url = request.form.get("thumbnail_url", "").strip() or None
+            project.media_url = request.form.get("media_url", "").strip() or None
+            upload = request.files.get("media_file")
+            if upload and upload.filename:
+                project.media_url = save_uploaded_image(upload, "expertise-" + uuid.uuid4().hex, allow_video=(kind == "video"))
+            if not project.title:
+                raise ValueError("Please enter a project title.")
+            db.session.commit()
+            flash("Expertise project saved.", "success")
+            return redirect(url_for("admin_dashboard"))
+        except ValueError as error:
+            db.session.rollback()
+            flash(str(error), "error")
+    return render_template("admin/expertise_form.html", project=project, heading="Edit expertise project" if project else "Add expertise project")
+
+
+@app.post("/admin/expertise/<int:project_id>/delete")
+@admin_required
+def admin_expertise_delete(project_id):
+    if not valid_csrf():
+        abort(400)
+    project = db.get_or_404(ExpertiseProject, project_id)
+    db.session.delete(project)
+    db.session.commit()
+    flash("Expertise project deleted.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.post("/admin/expertise/preview")
+@admin_required
+def admin_expertise_preview():
+    if not valid_csrf():
+        abort(400)
+    target = request.form.get("url", "").strip()
+    parsed = urlparse(target)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return {"ok": False, "error": "Enter a valid public website URL."}, 400
+    try:
+        api_url = "https://api.microlink.io/?url=" + quote(target, safe="") + "&screenshot=true&meta=true"
+        req = Request(api_url, headers={"User-Agent": "TularamPortfolio/1.0"})
+        with urlopen(req, timeout=12) as response:
+            payload = json.loads(response.read(2000000).decode("utf-8"))
+        data = payload.get("data") or {}
+        screenshot = data.get("screenshot") or {}
+        image = (screenshot.get("url") if isinstance(screenshot, dict) else None) or (data.get("image") or {}).get("url")
+        return {"ok": bool(image), "image": image, "title": data.get("title") or "", "error": None if image else "Could not capture this website. Paste an image URL instead."}
+    except Exception:
+        app.logger.exception("Website preview capture failed")
+        return {"ok": False, "error": "Automatic preview failed for this site. Paste an image URL or upload a thumbnail."}, 400
 
 @app.context_processor
 def inject_admin_csrf():
