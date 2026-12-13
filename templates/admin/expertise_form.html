@@ -22,7 +22,7 @@ async function uploadToCloudinary(file,type,csrf){
 expertiseForm.addEventListener('submit',async event=>{
  const input=expertiseForm.querySelector('input[name=media_file]'),file=input&&input.files[0];if(!file)return;
  event.preventDefault();const button=expertiseForm.querySelector('button[type=submit]');button.disabled=true;button.textContent='UPLOADING TO CLOUDINARY…';
- try{const kindValue=document.getElementById('kind').value,url=await uploadToCloudinary(file,kindValue==='video'?'video':'image',expertiseForm.querySelector('[name=csrf_token]').value);expertiseForm.querySelector('[name=media_url]').value=url;input.value='';uploadStatus.textContent='Upload complete. Saving project…';expertiseForm.submit();}
+ try{const kindValue=document.getElementById('kind').value,url=await uploadToCloudinary(file,kindValue==='video'?'video':'image',expertiseForm.querySelector('[name=csrf_token]').value);expertiseForm.querySelector(kindValue==='video'?'[name=media_url]':'[name=thumbnail_url]').value=url;input.value='';uploadStatus.textContent='Upload complete. Saving project…';expertiseForm.submit();}
  catch(error){uploadStatus.textContent=error.message;button.disabled=false;button.textContent='SAVE PROJECT ↗';}
 });
 </script></body></html>
