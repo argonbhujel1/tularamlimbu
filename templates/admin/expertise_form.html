@@ -10,14 +10,19 @@ async function uploadToCloudinary(file,type,csrf){
  const signed=await fetch('{{ url_for("admin_cloudinary_sign") }}',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({resource_type:type})});
  const auth=await signed.json();if(!signed.ok||!auth.ok)throw new Error(auth.error||'Cloudinary signing failed.');
  const endpoint='https://api.cloudinary.com/v1_1/'+auth.cloud_name+'/'+type+'/upload';
- const chunkSize=20*1024*1024,uploadId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()).replace(/-/g,'');let result;
+ const chunkSize=6*1024*1024,uploadId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()).replace(/-/g,'');let result;
  for(let start=0;start<file.size;start+=chunkSize){
   const end=Math.min(start+chunkSize,file.size),data=new FormData();data.append('file',file.slice(start,end),file.name);data.append('api_key',auth.api_key);data.append('timestamp',auth.timestamp);data.append('folder',auth.folder);data.append('signature',auth.signature);
   const headers={};if(file.size>chunkSize){headers['Content-Range']='bytes '+start+'-'+(end-1)+'/'+file.size;headers['X-Unique-Upload-Id']=uploadId;}
-  const response=await fetch(endpoint,{method:'POST',headers,body:data});result=await response.json();if(!response.ok)throw new Error(result.error?.message||'Cloudinary upload failed.');
+  let response,lastError;
+  for(let attempt=1;attempt<=3;attempt++){
+   try{response=await fetch(endpoint,{method:'POST',headers,body:data});const payload=await response.json();if(!response.ok)throw new Error(payload.error?.message||('Cloudinary HTTP '+response.status));result=payload;break;}
+   catch(error){lastError=error;if(attempt===3||(/401|403|400/.test(error.message)))throw error;await new Promise(resolve=>setTimeout(resolve,1000*attempt));}
+  }
+  if(!response)throw lastError||new Error('Cloudinary connection failed.');
   uploadStatus.textContent='Uploading '+file.name+' · '+Math.round(end/file.size*100)+'%';
  }
- if(!result||!result.secure_url)throw new Error('Cloudinary did not return a file URL.');return result.secure_url;
+ if(!result||!result.secure_url||result.done===false)throw new Error('Cloudinary did not finish assembling the video. Please retry or check the Cloudinary upload limit.');return result.secure_url;
 }
 expertiseForm.addEventListener('submit',async event=>{
  const kindValue=document.getElementById('kind').value,input=expertiseForm.querySelector(kindValue==='video'?'input[name=media_file]':'input[name=uiux_image_file]'),file=input&&input.files[0];if(!file)return;
