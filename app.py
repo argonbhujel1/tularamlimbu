@@ -62,6 +62,18 @@ class ExpertiseProject(db.Model):
     created_at = db.Column(db.DateTime, server_default=db.func.now(), nullable=False)
 
 
+class JobExperience(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    company = db.Column(db.String(180), nullable=False)
+    role = db.Column(db.String(180), nullable=False)
+    employment_type = db.Column(db.String(80), nullable=True)
+    start_date = db.Column(db.String(40), nullable=True)
+    end_date = db.Column(db.String(40), nullable=True)
+    description = db.Column(db.Text, nullable=False, default="")
+    is_current = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, server_default=db.func.now(), nullable=False)
+
+
 class PortfolioPost(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(180), nullable=False)
@@ -210,6 +222,18 @@ def expertise_detail(kind):
     return render_template("page.html", page="expertise_detail", kind=kind, projects=projects, title=title)
 
 
+@app.get("/experience")
+def experience():
+    experiences = []
+    try:
+        ensure_database()
+        experiences = JobExperience.query.order_by(JobExperience.is_current.desc(), JobExperience.created_at.desc()).all()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Could not load job experience")
+    return render_template("page.html", page="experience", title="Job Experience", experiences=experiences)
+
+
 @app.get("/work")
 def work():
     posts = []
@@ -347,6 +371,48 @@ def admin_appearance():
     return render_template("admin/appearance.html", settings=settings)
 
 
+@app.route("/admin/experience/new", methods=["GET", "POST"])
+@app.route("/admin/experience/<int:experience_id>/edit", methods=["GET", "POST"])
+@admin_required
+def admin_experience_form(experience_id=None):
+    ensure_database()
+    item = db.get_or_404(JobExperience, experience_id) if experience_id else None
+    if request.method == "POST":
+        if not valid_csrf():
+            abort(400)
+        company = request.form.get("company", "").strip()
+        role = request.form.get("role", "").strip()
+        if not company or not role:
+            flash("Company and job position are required.", "error")
+        else:
+            if item is None:
+                item = JobExperience(company=company, role=role)
+                db.session.add(item)
+            item.company = company
+            item.role = role
+            item.employment_type = request.form.get("employment_type", "").strip() or None
+            item.start_date = request.form.get("start_date", "").strip() or None
+            item.is_current = request.form.get("is_current") == "on"
+            item.end_date = None if item.is_current else (request.form.get("end_date", "").strip() or None)
+            item.description = request.form.get("description", "").strip()
+            db.session.commit()
+            flash("Job experience saved.", "success")
+            return redirect(url_for("admin_dashboard"))
+    return render_template("admin/experience_form.html", item=item, heading="Edit job experience" if item else "Add job experience")
+
+
+@app.post("/admin/experience/<int:experience_id>/delete")
+@admin_required
+def admin_experience_delete(experience_id):
+    if not valid_csrf():
+        abort(400)
+    item = db.get_or_404(JobExperience, experience_id)
+    db.session.delete(item)
+    db.session.commit()
+    flash("Job experience deleted.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
 @app.get("/admin")
 @admin_required
 def admin_dashboard():
@@ -354,11 +420,12 @@ def admin_dashboard():
         ensure_database()
         posts = PortfolioPost.query.order_by(PortfolioPost.created_at.desc()).all()
         expertise_projects = ExpertiseProject.query.order_by(ExpertiseProject.created_at.desc()).all()
-        return render_template("admin/dashboard.html", posts=posts, expertise_projects=expertise_projects, db_ready=True)
+        experiences = JobExperience.query.order_by(JobExperience.is_current.desc(), JobExperience.created_at.desc()).all()
+        return render_template("admin/dashboard.html", posts=posts, expertise_projects=expertise_projects, experiences=experiences, db_ready=True)
     except Exception:
         db.session.rollback()
         app.logger.exception("Admin database connection failed")
-        return render_template("admin/dashboard.html", posts=[], expertise_projects=[], db_ready=False)
+        return render_template("admin/dashboard.html", posts=[], expertise_projects=[], experiences=[], db_ready=False)
 
 
 @app.route("/admin/posts/new", methods=["GET", "POST"])
