@@ -11,8 +11,14 @@ async function uploadToMux(file,csrf){
  const signed=await fetch('{{ url_for("admin_mux_create_upload") }}',{method:'POST',headers:{'X-CSRF-Token':csrf}});
  const auth=await signed.json();if(!signed.ok||!auth.ok)throw new Error(auth.error||'Mux upload could not be started.');
  await new Promise((resolve,reject)=>{
-  const upload=new tus.Upload(file,{endpoint:auth.upload_url,chunkSize:8*1024*1024,retryDelays:[0,1000,3000,5000,10000],metadata:{filename:file.name,filetype:file.type||'video/mp4'},onError:error=>reject(error),onProgress:(sent,total)=>{uploadStatus.textContent='Uploading to Mux · '+Math.round(sent/total*100)+'%';},onSuccess:()=>resolve()});
-  upload.start();
+  const xhr=new XMLHttpRequest();
+  xhr.open('PUT',auth.upload_url,true);
+  xhr.setRequestHeader('Content-Type',file.type||'application/octet-stream');
+  xhr.upload.onprogress=event=>{if(event.lengthComputable)uploadStatus.textContent='Uploading to Mux · '+Math.round(event.loaded/event.total*100)+'%';};
+  xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300)resolve();else reject(new Error('Mux upload failed (HTTP '+xhr.status+'). Please retry.'));};
+  xhr.onerror=()=>reject(new Error('Network/CORS error while sending video to Mux. Check connection and allowed website origin.'));
+  xhr.onabort=()=>reject(new Error('Mux upload was cancelled.'));
+  xhr.send(file);
  });
  uploadStatus.textContent='Upload complete. Waiting for Mux to prepare video…';
  for(let attempt=0;attempt<90;attempt++){
