@@ -333,11 +333,12 @@ def admin_dashboard():
     try:
         ensure_database()
         posts = PortfolioPost.query.order_by(PortfolioPost.created_at.desc()).all()
-        return render_template("admin/dashboard.html", posts=posts, db_ready=True)
+        expertise_projects = ExpertiseProject.query.order_by(ExpertiseProject.created_at.desc()).all()
+        return render_template("admin/dashboard.html", posts=posts, expertise_projects=expertise_projects, db_ready=True)
     except Exception:
         db.session.rollback()
         app.logger.exception("Admin database connection failed")
-        return render_template("admin/dashboard.html", posts=[], db_ready=False)
+        return render_template("admin/dashboard.html", posts=[], expertise_projects=[], db_ready=False)
 
 
 @app.route("/admin/posts/new", methods=["GET", "POST"])
