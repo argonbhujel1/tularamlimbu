@@ -1,4 +1,5 @@
 import hmac
+import base64
 import os
 import secrets
 import uuid
@@ -330,6 +331,63 @@ def admin_cloudinary_sign():
     params = {"timestamp": timestamp, "folder": folder}
     signature = api_sign_request(params, api_secret)
     return {"ok": True, "cloud_name": cloud_name, "api_key": api_key, "timestamp": timestamp, "folder": folder, "signature": signature, "resource_type": resource_type}
+
+def mux_api_request(path, method="GET", payload=None):
+    token_id = os.environ.get("MUX_TOKEN_ID", "").strip()
+    token_secret = os.environ.get("MUX_TOKEN_SECRET", "").strip()
+    if not token_id or not token_secret:
+        raise RuntimeError("Mux is not configured. Add MUX_TOKEN_ID and MUX_TOKEN_SECRET in Vercel.")
+    credentials = base64.b64encode((token_id + ":" + token_secret).encode()).decode()
+    body = json.dumps(payload).encode() if payload is not None else None
+    req = Request("https://api.mux.com" + path, data=body, method=method,
+                  headers={"Authorization": "Basic " + credentials, "Content-Type": "application/json"})
+    with urlopen(req, timeout=30) as response:
+        return json.loads(response.read(2_000_000).decode("utf-8"))
+
+
+@app.post("/admin/mux/create-upload")
+@admin_required
+def admin_mux_create_upload():
+    if not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), session.get("csrf_token", "")):
+        abort(400)
+    try:
+        origin = request.host_url.rstrip("/")
+        result = mux_api_request("/video/v1/uploads", "POST", {
+            "cors_origin": origin,
+            "timeout": 21600,
+            "new_asset_settings": {"playback_policies": ["public"], "video_quality": "basic"}
+        })
+        data = result.get("data") or {}
+        if not data.get("url") or not data.get("id"):
+            raise RuntimeError("Mux did not return an upload URL.")
+        return {"ok": True, "upload_url": data["url"], "upload_id": data["id"]}
+    except Exception as error:
+        app.logger.exception("Mux direct upload creation failed")
+        return {"ok": False, "error": str(error)}, 503
+
+
+@app.get("/admin/mux/upload-status/<string:upload_id>")
+@admin_required
+def admin_mux_upload_status(upload_id):
+    if not upload_id or len(upload_id) > 100 or not all(ch.isalnum() for ch in upload_id):
+        abort(400)
+    try:
+        upload = (mux_api_request("/video/v1/uploads/" + upload_id).get("data") or {})
+        status = upload.get("status", "waiting")
+        if status != "asset_created" or not upload.get("asset_id"):
+            return {"ok": True, "status": status, "ready": False}
+        asset = (mux_api_request("/video/v1/assets/" + upload["asset_id"]).get("data") or {})
+        playback_ids = asset.get("playback_ids") or []
+        playback = next((item.get("id") for item in playback_ids if item.get("policy") == "public" and item.get("id")), None)
+        if not playback:
+            return {"ok": True, "status": asset.get("status", "preparing"), "ready": False}
+        return {"ok": True, "status": asset.get("status", "preparing"), "ready": True,
+                "playback_url": "https://stream.mux.com/" + playback + ".m3u8",
+                "thumbnail_url": "https://image.mux.com/" + playback + "/thumbnail.jpg"}
+    except Exception as error:
+        app.logger.exception("Mux upload status check failed")
+        return {"ok": False, "error": str(error)}, 503
+
 
 @app.post("/admin/appearance/upload")
 @admin_required
