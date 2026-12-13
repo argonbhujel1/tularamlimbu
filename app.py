@@ -65,6 +65,7 @@ class ExpertiseProject(db.Model):
 class JobExperience(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     company = db.Column(db.String(180), nullable=False)
+    logo_url = db.Column(db.String(600), nullable=True)
     role = db.Column(db.String(180), nullable=False)
     employment_type = db.Column(db.String(80), nullable=True)
     start_date = db.Column(db.String(40), nullable=True)
@@ -86,6 +87,11 @@ class PortfolioPost(db.Model):
 
 def ensure_database():
     db.create_all()
+    # Add the company logo field to existing installations without losing saved experience records.
+    columns = {column["name"] for column in __import__("sqlalchemy").inspect(db.engine).get_columns("job_experience")}
+    if "logo_url" not in columns:
+        db.session.execute(text("ALTER TABLE job_experience ADD COLUMN logo_url VARCHAR(600)"))
+        db.session.commit()
     if not db.session.get(SiteSettings, 1):
         db.session.add(SiteSettings(id=1))
         db.session.commit()
@@ -389,6 +395,10 @@ def admin_experience_form(experience_id=None):
                 item = JobExperience(company=company, role=role)
                 db.session.add(item)
             item.company = company
+            item.logo_url = request.form.get("logo_url", "").strip() or None
+            logo_file = request.files.get("logo_file")
+            if logo_file and logo_file.filename:
+                item.logo_url = save_uploaded_image(logo_file, "experience-logo-" + (str(item.id) if item.id else uuid.uuid4().hex))
             item.role = role
             item.employment_type = request.form.get("employment_type", "").strip() or None
             item.start_date = request.form.get("start_date", "").strip() or None
